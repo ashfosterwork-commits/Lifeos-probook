@@ -1,0 +1,54 @@
+name: Build Life OS ISO
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'modules/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+permissions:
+  contents: read
+concurrency:
+  group: lifeos-iso-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free runner space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Lock pinned source and evaluate
+        run: |
+          nix flake lock
+          git add flake.lock
+          nix eval --raw .#nixosConfigurations.probook.config.system.build.toplevel.drvPath
+          nix eval --raw .#nixosConfigurations.live.config.system.build.isoImage.drvPath
+          bash -n scripts/install.sh
+      - name: Build target and custom ISO
+        run: nix build .#iso --print-build-logs --out-link result
+      - name: Collect artifacts
+        run: |
+          mkdir -p output
+          cp -L result/iso/*.iso output/
+          cp flake.lock output/
+          cd output
+          sha256sum *.iso > SHA256SUMS
+          ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-ProBook-26.11
+          path: output/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
