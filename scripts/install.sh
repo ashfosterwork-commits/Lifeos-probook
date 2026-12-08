@@ -1,56 +1,229 @@
-# This file is embedded in a writeShellApplication (bash with errexit/nounset).
+# This file is embedded in a writeShellApplication (bash with errexit/nounset/pipefail).
+# Life OS installer: finds the internal SSD and its largest free space, creates
+# a 2 GiB EFI partition and an encrypted Btrfs root there, and installs the
+# prebuilt system. It only asks for one confirmation and two passwords.
+# It never deletes, resizes or reformats existing partitions.
 set -euo pipefail
-[[ $EUID -eq 0 ]] || { echo 'Run sudo lifeos-install'; exit 1; }
-[[ -d /sys/firmware/efi/efivars ]] || { echo 'UEFI boot required.'; exit 1; }
-[[ ! -e /dev/mapper/lifeos ]] || { echo 'Existing lifeos mapping; aborting.'; exit 1; }
-if mountpoint -q /mnt || findmnt -rn -o TARGET | grep -q '^/mnt/'; then
-  echo '/mnt already in use; aborting.'; exit 1
+
+ESP_MIB=2048
+ROOT_MIN_MIB=40960
+TOTAL_STEPS=7
+
+# ---------- pinned header (STILL. logo + live status) ----------
+LOGO_L=(
+  '       ╱╲     '
+  '      ╱  ╲    '
+  '     │    │   '
+  '      ╲__╱    '
+  '    ·  ─────  · '
+  '  ─ ───────── ─ '
+)
+LOGO_R=(
+  '    ╭─────╮   ───┬───   ╷   ╷         ╷'
+  '    │            │      │   │         │'
+  '    ╰─────╮      │      │   │         │'
+  '          │      │      │   │         │'
+  '  ╰─────╯      ╵      ╵   ╰──────   ╰────── '
+  '  '
+)
+BLUE=$'\033[38;5;117m'; RIPPLE=$'\033[38;5;67m'; AMBER=$'\033[38;5;222m'
+GREY=$'\033[38;5;245m'; RED=$'\033[38;5;210m'; GREEN=$'\033[38;5;114m'
+BOLD=$'\033[1m'; RESET=$'\033[0m'
+SAVE=$'\0337'; RESTORE=$'\0338'
+
+FANCY=0; HEADER_H=0; STATUS_ROW=0; STEP=0; STEP_TEXT=''
+if [[ -t 1 ]]; then
+  read -r ROWS COLS < <(stty size 2>/dev/null || echo '24 80')
+  if (( COLS >= 64 && ROWS >= 22 )); then FANCY=1; fi
 fi
+
+progress_bar() {
+  local i bar='['
+  for (( i = 1; i <= TOTAL_STEPS; i++ )); do
+    if (( i <= STEP )); then bar+='■'; else bar+='□'; fi
+  done
+  printf '%s]' "$bar"
+}
+
+draw_status() {
+  (( FANCY )) || return 0
+  local left
+  left=$(printf '  ▸ step %d/%d  %s' "$STEP" "$TOTAL_STEPS" "$STEP_TEXT")
+  printf '%s\033[%d;1H\033[2K%s%-48s%s%s%s%s' \
+    "$SAVE" "$STATUS_ROW" "$BOLD" "$left" "$RESET$AMBER" "$(progress_bar)" "$RESET" "$RESTORE"
+}
+
+draw_header() {
+  local i rule
+  printf '\033[2J\033[H\n'
+  for i in 0 1 2 3; do
+    printf '%s%s%s%s\n' "$BLUE" "${LOGO_L[$i]}" "$RESET" "${LOGO_R[$i]}"
+  done
+  printf '%s%s%s%s%s●%s\n' "$RIPPLE" "${LOGO_L[4]}" "$RESET" "${LOGO_R[4]}" "$AMBER" "$RESET"
+  printf '%s%s%s  %sq u i e t%s   %se n e r g y%s\n' "$RIPPLE" "${LOGO_L[5]}" "$RESET" "$GREY" "$RESET" "$AMBER" "$RESET"
+  printf '\n%s  Life OS installer · HP ProBook 635 Aero G8 · NixOS 26.11%s\n' "$GREY" "$RESET"
+  STATUS_ROW=10
+  printf '\n'
+  rule=$(printf '%*s' 62 '' | sed 's/ /─/g')
+  printf '%s%s%s\n' "$GREY" "$rule" "$RESET"
+  HEADER_H=11
+  # Everything below the header scrolls; the header stays put.
+  printf '\033[%d;%dr\033[%d;1H' "$((HEADER_H + 1))" "$ROWS" "$((HEADER_H + 1))"
+  draw_status
+}
+
+restore_terminal() {
+  if (( FANCY )); then printf '\033[r\033[%d;1H\n' "$ROWS"; fi
+}
+trap restore_terminal EXIT
+
+step() {
+  STEP=$1; STEP_TEXT=$2
+  if (( FANCY )); then draw_status; else printf '\n== step %d/%d: %s ==\n' "$STEP" "$TOTAL_STEPS" "$STEP_TEXT"; fi
+}
+say()  { printf '%s\n' "$*"; }
+fail() { printf '\n%sStopped:%s %s\nNothing has been changed unless stated above.\n' "$RED" "$RESET" "$*"; exit 1; }
+
+if (( FANCY )); then draw_header; else printf 'STILL. · quiet energy — Life OS installer\n'; fi
+
+# ---------- 1. basic checks ----------
+step 1 'Checking this computer'
+[[ $EUID -eq 0 ]] || fail 'Run it as: sudo lifeos-install'
+[[ -d /sys/firmware/efi/efivars ]] || fail 'This USB was not booted in UEFI mode. Reboot and pick the UEFI entry (F9 on HP).'
+[[ ! -e /dev/mapper/lifeos ]] || fail 'An encrypted Life OS volume is already open. Reboot the live USB and try again.'
+if mountpoint -q /mnt || findmnt -rn -o TARGET | grep -q '^/mnt/'; then fail '/mnt is already in use.'; fi
 for label in LIFEOS_LUKS LIFEOS_EFI; do
-  [[ ! -e /dev/disk/by-label/$label ]] || { echo "Existing $label; aborting."; exit 1; }
+  [[ ! -e /dev/disk/by-label/$label ]] || fail "A disk labelled $label already exists. Life OS seems to be installed already."
 done
-cat <<'NOTICE'
-Life OS installer — encrypted root + dedicated EFI partition.
-FIRST create TWO UNUSED partitions in GParted: one >= 2 GiB with EFI System
-Partition type/esp flag, one >= 40 GiB for Linux. If a new partition is
-refused for an old signature, see README (Install safely, step 2). Do not reuse Windows EFI,
-Windows data, recovery, or the partition storing this ISO.
-This installer FORMATS BOTH selected partitions. No entire disk is erased.
-Make a backup and have independent recovery media available first.
-NOTICE
-lsblk -o NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,MOUNTPOINTS,MODEL
-read -rp 'New Linux root partition (e.g. /dev/nvme0n1p6): ' root
-read -rp 'New dedicated EFI partition (e.g. /dev/nvme0n1p5): ' esp
-root=$(realpath -e "$root"); esp=$(realpath -e "$esp")
-[[ "$root" != "$esp" ]] || exit 1
-for p in "$root" "$esp"; do
-  [[ -b "$p" && $(lsblk -dnro TYPE "$p") == part ]] || { echo 'Not a partition'; exit 1; }
-  if lsblk -nrpo MOUNTPOINTS "$p" | grep -q '[^[:space:]]'; then
-    echo "Mounted/in use: $p"; exit 1
-  fi
-  [[ $(lsblk -nrpo NAME "$p" | wc -l) -eq 1 ]] || { echo "Has active children: $p"; exit 1; }
-  if [[ -n $(wipefs -n --noheadings -o TYPE "$p") ]]; then
-    echo "Existing filesystem signature on $p. Refusing to format."; exit 1
-  fi
-done
-[[ $(lsblk -dnro PARTTYPE "$esp" | tr '[:upper:]' '[:lower:]') == c12a7328-f81f-11d2-ba4b-00a0c93ec93b ]] || { echo 'EFI partition must have GPT EFI System Partition type.'; exit 1; }
-[[ $(blockdev --getsize64 "$esp") -ge 2147483648 && $(blockdev --getsize64 "$root") -ge 42949672960 ]] || { echo 'Partitions too small.'; exit 1; }
-[[ $(lsblk -dnro PARTTYPE "$root" | tr '[:upper:]' '[:lower:]') == 0fc63daf-8483-4772-8e79-3d69d8477de4 ]] || { echo 'Root partition must have GPT Linux filesystem type.'; exit 1; }
 system=$(cat /etc/lifeos/target-system)
-[[ -x "$system/bin/switch-to-configuration" ]] || { echo 'Target closure missing'; exit 1; }
-read -rp "Type FORMAT $root $esp to proceed: " answer
-[[ "$answer" == "FORMAT $root $esp" ]] || { echo 'Cancelled'; exit 1; }
-cryptsetup luksFormat --type luks2 --label LIFEOS_LUKS "$root"
-cryptsetup open "$root" lifeos
-mkfs.btrfs -L LIFEOS_ROOT /dev/mapper/lifeos
-mkfs.fat -F 32 -n LIFEOS_EFI "$esp"
+[[ -x "$system/bin/switch-to-configuration" ]] || fail 'The prebuilt Life OS system is missing from this USB.'
+say 'UEFI mode, prebuilt system present.'
+
+# ---------- 2. find the disk and the free space ----------
+step 2 'Finding the internal SSD and free space'
+boot_disk=''
+if src=$(findmnt -no SOURCE /iso 2>/dev/null); then
+  boot_disk=$(lsblk -no PKNAME "$src" 2>/dev/null | head -n1 || true)
+  if [[ -n $boot_disk ]]; then boot_disk=/dev/$boot_disk; else boot_disk=$src; fi
+fi
+
+disks=()
+while read -r name type rm; do
+  [[ $type == disk && $rm == 0 && $name != "$boot_disk" ]] || continue
+  [[ $name == /dev/zram* || $name == /dev/loop* ]] && continue
+  disks+=("$name")
+done < <(lsblk -dnpo NAME,TYPE,RM)
+
+(( ${#disks[@]} > 0 )) || fail 'No internal disk found (the USB stick it booted from is ignored).'
+if (( ${#disks[@]} == 1 )); then
+  disk=${disks[0]}
+else
+  say 'More than one internal disk was found:'
+  for i in "${!disks[@]}"; do
+    printf '  %d) %s  %s  %s\n' "$((i + 1))" "${disks[$i]}" "$(lsblk -dno SIZE "${disks[$i]}")" "$(lsblk -dno MODEL "${disks[$i]}")"
+  done
+  read -rp 'Install to which number? ' choice
+  if ! [[ $choice =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#disks[@]} )); then fail 'Not a valid choice.'; fi
+  disk=${disks[$((choice - 1))]}
+fi
+
+table=$(parted -ms "$disk" unit MiB print 2>/dev/null | sed -n '2p' | cut -d: -f6)
+[[ $table == gpt ]] || fail "$disk does not use a GPT partition table, so it is not the expected Windows/UEFI layout."
+if lsblk -nrpo PARTLABEL "$disk" | grep -qx 'LIFEOS_EFI\|LIFEOS_ROOT'; then
+  fail "$disk already has Life OS partitions from an earlier attempt. Delete those two in GParted, then try again."
+fi
+
+best_start=0; best_end=0; best_size=0
+while IFS=: read -r _ start end _ kind; do
+  [[ ${kind%;} == free ]] || continue
+  start=${start%MiB}; end=${end%MiB}
+  s=$(( ${start%%.*} + 1 )); e=$(( ${end%%.*} - 1 ))
+  if (( e - s > best_size )); then best_start=$s; best_end=$e; best_size=$((e - s)); fi
+done < <(parted -ms "$disk" unit MiB print free 2>/dev/null | tail -n +3)
+
+need=$((ESP_MIB + ROOT_MIN_MIB))
+if (( best_size < need )); then
+  fail "Not enough free space on $disk (largest gap is $((best_size / 1024)) GiB, need $((need / 1024 + 1)) GiB).
+In Windows: Disk Management → right-click C: → Shrink Volume, free about 150 GB, then try again."
+fi
+esp_end=$((best_start + ESP_MIB))
+root_gib=$(( (best_end - esp_end) / 1024 ))
+say "Disk: $disk  $(lsblk -dno SIZE,MODEL "$disk")"
+say "Free space found: $((best_size / 1024)) GiB unallocated."
+
+# ---------- 3. confirm the plan ----------
+step 3 'Waiting for your OK'
+printf '\n%sPlan%s\n' "$BOLD" "$RESET"
+say "  • Create a 2 GiB EFI partition and a ${root_gib} GiB encrypted Linux partition"
+say "    in the free space on $disk."
+say '  • Existing partitions (Windows, recovery, its EFI) are not touched.'
+say '  • Life OS becomes the first boot option; Windows stays in the F9 boot menu.'
+say '  • Have your BitLocker recovery key saved in case Windows asks for it.'
+printf '\n'
+lsblk -o NAME,SIZE,FSTYPE,LABEL "$disk"
+printf '\n'
+read -rp 'Go ahead? [y/N] ' ok
+[[ $ok == y || $ok == Y ]] || fail 'Cancelled.'
+
+# ---------- 4. passwords (asked up front so you can walk away) ----------
+step 4 'Choosing passwords'
+ask_secret() {
+  local prompt=$1 min=$2 a b
+  while true; do
+    read -rsp "$prompt: " a; printf '\n'
+    if (( ${#a} < min )); then say "Use at least $min characters."; continue; fi
+    read -rsp 'Type it again: ' b; printf '\n'
+    if [[ $a == "$b" ]]; then SECRET=$a; return 0; fi
+    say "They didn't match, try again."
+  done
+}
+say 'Disk passphrase: typed at every boot to unlock the SSD. If you lose it, the data is gone.'
+ask_secret 'Disk passphrase' 8; luks_pass=$SECRET
+say 'Login password for user "life" (also used for sudo).'
+ask_secret 'Login password' 6; user_pass=$SECRET
+SECRET=''
+say "That's everything. The rest runs by itself."
+
+# ---------- 5. partition, encrypt, format ----------
+step 5 'Partitioning and encrypting'
+sgdisk -n "0:${best_start}M:${esp_end}M" -t 0:EF00 -c 0:LIFEOS_EFI \
+       -n "0:${esp_end}M:${best_end}M"   -t 0:8300 -c 0:LIFEOS_ROOT "$disk" >/dev/null
+partprobe "$disk" 2>/dev/null || true
+udevadm settle
+
+esp=''; root=''
+while read -r name label; do
+  [[ $label == LIFEOS_EFI ]] && esp=$name
+  [[ $label == LIFEOS_ROOT ]] && root=$name
+done < <(lsblk -nrpo NAME,PARTLABEL "$disk")
+[[ -b $esp && -b $root ]] || fail "Partitions were created on $disk but could not be found. Reboot the live USB, delete LIFEOS_EFI and LIFEOS_ROOT in GParted, and try again."
+say "Created $esp (EFI) and $root (Linux)."
+
+# Brand-new partitions can still hold old signatures from data that used to be
+# in that space; clear them on these two new partitions only.
+wipefs -aq "$esp" "$root"
+
+printf '%s' "$luks_pass" | cryptsetup luksFormat --batch-mode --type luks2 --label LIFEOS_LUKS --key-file=- "$root"
+printf '%s' "$luks_pass" | cryptsetup open --key-file=- "$root" lifeos
+luks_pass=''
+mkfs.btrfs -q -L LIFEOS_ROOT /dev/mapper/lifeos
+mkfs.fat -F 32 -n LIFEOS_EFI "$esp" >/dev/null
+say 'Encrypted and formatted.'
+
+# ---------- 6. install ----------
+step 6 'Installing Life OS'
 mount -o compress=zstd:3,noatime /dev/mapper/lifeos /mnt
 mkdir -p /mnt/boot /mnt/etc/nixos
 mount -o umask=0077 "$esp" /mnt/boot
 cp -rL /etc/lifeos/source/. /mnt/etc/nixos/
 chmod -R u+w /mnt/etc/nixos
 nixos-install --root /mnt --system "$system" --no-root-passwd
-printf '\nChoose the login password for user life. This is separate from disk encryption.\n'
-nixos-enter --root /mnt -c 'passwd life'
+printf 'life:%s\n' "$user_pass" | nixos-enter --root /mnt -c 'chpasswd' >/dev/null
+user_pass=''
 sync
-printf '\nInstallation finished. Keep the live environment available until you verify boot.\n'
+
+# ---------- 7. done ----------
+step 7 'Done'
+printf '\n%sLife OS is installed.%s\n' "$GREEN" "$RESET"
+say 'Remove the USB stick and reboot. Type your disk passphrase, then log in as "life".'
+say 'If Windows starts instead, press F9 at power-on and pick Life OS / Linux Boot Manager.'

@@ -2,13 +2,13 @@
 let
   install = pkgs.writeShellApplication {
     name = "lifeos-install";
-    runtimeInputs = with pkgs; [ util-linux cryptsetup btrfs-progs dosfstools coreutils gnugrep ];
+    runtimeInputs = with pkgs; [ util-linux cryptsetup btrfs-progs dosfstools coreutils gnugrep gnused parted gptfdisk systemd ];
     text = builtins.readFile ../scripts/install.sh;
   };
   launcher = pkgs.makeDesktopItem {
     name = "lifeos-install";
     desktopName = "Install Life OS (custom)";
-    exec = "konsole -e sudo lifeos-install";
+    exec = "konsole -p TerminalColumns=90 -p TerminalRows=34 -e sudo lifeos-install";
     icon = "system-software-install";
     categories = [ "System" ];
   };
