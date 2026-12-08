@@ -12,7 +12,8 @@ done
 cat <<'NOTICE'
 Life OS installer — encrypted root + dedicated EFI partition.
 FIRST create TWO UNUSED partitions in GParted: one >= 2 GiB with EFI System
-Partition type/esp flag, one >= 40 GiB for Linux. Do not reuse Windows EFI,
+Partition type/esp flag, one >= 40 GiB for Linux. If a new partition is
+refused for an old signature, see README (Install safely, step 2). Do not reuse Windows EFI,
 Windows data, recovery, or the partition storing this ISO.
 This installer FORMATS BOTH selected partitions. No entire disk is erased.
 Make a backup and have independent recovery media available first.
@@ -51,6 +52,5 @@ chmod -R u+w /mnt/etc/nixos
 nixos-install --root /mnt --system "$system" --no-root-passwd
 printf '\nChoose the login password for user life. This is separate from disk encryption.\n'
 nixos-enter --root /mnt -c 'passwd life'
-nixos-enter --root /mnt -c 'install -d -o life -g users /home/life/.config/hypr && install -o life -g users -m 0644 /etc/lifeos/hyprland.conf /home/life/.config/hypr/hyprland.conf'
 sync
 printf '\nInstallation finished. Keep the live environment available until you verify boot.\n'
