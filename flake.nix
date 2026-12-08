@@ -11,7 +11,7 @@
       inherit system;
       specialArgs = { inherit target self; };
       modules = [
-        "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
+        "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-graphical-base.nix"
         ./modules/iso.nix
       ];
     };

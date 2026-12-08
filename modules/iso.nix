@@ -13,6 +13,18 @@ let
     categories = [ "System" ];
   };
 in {
+  # Plasma 6 live session without Calamares (based on nixpkgs'
+  # installation-cd-graphical-calamares-plasma6.nix, minus the installer),
+  # so the only installer on the ISO is lifeos-install.
+  isoImage.edition = lib.mkDefault "plasma6";
+  services.desktopManager.plasma6 = { enable = true; enableQt5Integration = false; };
+  services.displayManager = {
+    plasma-login-manager.enable = true;
+    autoLogin = { enable = true; user = "nixos"; };
+  };
+  environment.plasma6.excludePackages = [ pkgs.kdePackages.plasma-workspace-wallpapers ];
+  programs.kde-pim.enable = false;
+  programs.partition-manager.enable = true;
   hardware.enableRedistributableFirmware = true;
   hardware.cpu.amd.updateMicrocode = true;
   hardware.graphics.enable = true;
@@ -23,5 +35,9 @@ in {
   environment.etc."lifeos/target-system".text = "${target.config.system.build.toplevel}\n";
   environment.etc."lifeos/source".source = self.outPath;
   environment.systemPackages = with pkgs; [ install launcher pciutils usbutils smartmontools nvme-cli cryptsetup btrfs-progs dosfstools gptfdisk ];
-  systemd.tmpfiles.rules = [ "L+ /home/nixos/Desktop/lifeos-install.desktop - - - - ${launcher}/share/applications/lifeos-install.desktop" ];
+  systemd.tmpfiles.settings."10-lifeos-desktop" = {
+    "/home/nixos/Desktop".d = { user = "nixos"; group = "users"; mode = "0755"; };
+    "/home/nixos/Desktop/lifeos-install.desktop"."L+".argument = "${launcher}/share/applications/lifeos-install.desktop";
+    "/home/nixos/Desktop/gparted.desktop"."L+".argument = "${pkgs.gparted}/share/applications/gparted.desktop";
+  };
 }
