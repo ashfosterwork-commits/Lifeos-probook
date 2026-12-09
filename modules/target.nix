@@ -9,10 +9,9 @@ in
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 15;
   boot.loader.efi.canTouchEfiVariables = true;
-  # systemd in the initrd: unlocks LUKS and resumes from the hibernation
-  # swapfile using the HibernateLocation EFI variable, so no resume_offset
-  # has to be baked into this prebuilt system.
-  boot.initrd.systemd.enable = true;
+  # The initrd runs systemd (the default since NixOS 26.11): it unlocks LUKS
+  # and resumes from the hibernation swapfile using the HibernateLocation EFI
+  # variable, so no resume_offset has to be baked into this prebuilt system.
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "amdgpu" ];
   boot.initrd.luks.devices.lifeos = {
