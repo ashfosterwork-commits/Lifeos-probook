@@ -30,6 +30,7 @@ in {
   hardware.graphics.enable = true;
   networking.networkmanager.enable = true;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  isoImage.squashfsCompression = "xz -Xdict-size 100%";
   image.baseName = lib.mkForce "lifeos-probook-26.11-x86_64";
   isoImage.storeContents = [ target.config.system.build.toplevel ];
   environment.etc."lifeos/target-system".text = "${target.config.system.build.toplevel}\n";
