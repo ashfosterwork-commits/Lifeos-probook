@@ -159,6 +159,7 @@ say "    in the free space on $disk."
 say '  • Existing partitions (Windows, recovery, its EFI) are not touched.'
 say '  • Life OS becomes the first boot option; Windows stays in the F9 boot menu.'
 say '  • Have your BitLocker recovery key saved in case Windows asks for it.'
+say '  • You will get a disk recovery key at the end: have pen and paper or your phone ready.'
 printf '\n'
 lsblk -o NAME,SIZE,FSTYPE,LABEL "$disk"
 printf '\n'
@@ -205,16 +206,38 @@ wipefs -aq "$esp" "$root"
 
 printf '%s' "$luks_pass" | cryptsetup luksFormat --batch-mode --type luks2 --label LIFEOS_LUKS --key-file=- "$root"
 printf '%s' "$luks_pass" | cryptsetup open --key-file=- "$root" lifeos
+# Second key slot: a random recovery key, shown at the end, that also
+# unlocks the disk if the passphrase is ever forgotten.
+recovery_key=$(od -An -tx1 -N15 /dev/urandom | tr -d ' \n' | tr '[:lower:]' '[:upper:]' | sed -E 's/(.{5})/\1-/g; s/-$//')
+cryptsetup luksAddKey --batch-mode --key-file=<(printf '%s' "$luks_pass") "$root" <(printf '%s' "$recovery_key")
 luks_pass=''
 mkfs.btrfs -q -L LIFEOS_ROOT /dev/mapper/lifeos
 mkfs.fat -F 32 -n LIFEOS_EFI "$esp" >/dev/null
-say 'Encrypted and formatted.'
+
+# Subvolumes: @ (system), @home (+ .snapshots for hourly snapshots),
+# @nix (packages) and @swap (hibernation swapfile, no compression/CoW).
+mount /dev/mapper/lifeos /mnt
+btrfs -q subvolume create /mnt/@ /mnt/@home /mnt/@nix /mnt/@swap
+btrfs -q subvolume create /mnt/@home/.snapshots
+umount /mnt
+say 'Encrypted, formatted, subvolumes created.'
 
 # ---------- 6. install ----------
 step 6 'Installing Life OS'
-mount -o compress=zstd:3,noatime /dev/mapper/lifeos /mnt
-mkdir -p /mnt/boot /mnt/etc/nixos
+opts=compress=zstd:3,noatime
+mount -o "subvol=@,$opts" /dev/mapper/lifeos /mnt
+mkdir -p /mnt/home /mnt/nix /mnt/swap /mnt/boot /mnt/etc/nixos
+mount -o "subvol=@home,$opts" /dev/mapper/lifeos /mnt/home
+mount -o "subvol=@nix,$opts" /dev/mapper/lifeos /mnt/nix
+mount -o subvol=@swap,noatime /dev/mapper/lifeos /mnt/swap
 mount -o umask=0077 "$esp" /mnt/boot
+
+# Swapfile for hibernation: RAM-sized, capped at a quarter of the partition.
+ram_gib=$(( ($(sed -n 's/^MemTotal: *\([0-9]*\) kB/\1/p' /proc/meminfo) + 1048575) / 1048576 ))
+swap_gib=$(( ram_gib < root_gib / 4 ? ram_gib : root_gib / 4 ))
+(( swap_gib >= 4 )) || swap_gib=4
+btrfs filesystem mkswapfile --size "${swap_gib}g" /mnt/swap/swapfile >/dev/null
+say "Swapfile: ${swap_gib} GiB (RAM ${ram_gib} GiB) for hibernation."
 cp -rL /etc/lifeos/source/. /mnt/etc/nixos/
 chmod -R u+w /mnt/etc/nixos
 nixos-install --root /mnt --system "$system" --no-root-passwd
@@ -225,5 +248,11 @@ sync
 # ---------- 7. done ----------
 step 7 'Done'
 printf '\n%sLife OS is installed.%s\n' "$GREEN" "$RESET"
+printf '\n%sDisk recovery key%s (unlocks the SSD if you forget your passphrase):\n\n' "$BOLD" "$RESET"
+printf '    %s%s%s\n\n' "$AMBER$BOLD" "$recovery_key" "$RESET"
+say 'Write it down or photograph it now and keep it away from the laptop.'
+say 'It is not saved anywhere else. Type it at the passphrase prompt if ever needed.'
+read -rp 'Press Enter once it is safely recorded… ' _
+recovery_key=''
 say 'Remove the USB stick and reboot. Type your disk passphrase, then log in as "life".'
 say 'If Windows starts instead, press F9 at power-on and pick Life OS / Linux Boot Manager.'

@@ -5,20 +5,31 @@
   services.displayManager.defaultSession = "plasma";
   programs.hyprland.enable = true;
   programs.dux-shell = { enable = true; systemd.enable = false; };
+  # Hyprland locks on idle and before sleep (Plasma does this by itself).
+  # Started from hyprland.conf only, so it never runs inside Plasma.
+  environment.systemPackages = [ pkgs.hyprlock pkgs.hypridle ];
+  security.pam.services.hyprlock = { };
   security.polkit.enable = true;
   services.gnome.gnome-keyring.enable = true;
   programs.dconf.enable = true;
   xdg.portal.enable = true;
-  environment.etc."lifeos/hyprland.conf".source = ./hyprland.conf;
+
+  environment.etc."lifeos/hypr/hyprland.conf".source = ./hyprland.conf;
+  environment.etc."lifeos/hypr/hypridle.conf".source = ./hypridle.conf;
+  environment.etc."lifeos/hypr/hyprlock.conf".source = ./hyprlock.conf;
+  # Copy the starter configs on first login without overwriting your edits.
   systemd.user.services.lifeos-hyprland-config = {
     description = "Seed Life OS Hyprland config";
     wantedBy = [ "default.target" ];
     serviceConfig = { Type = "oneshot"; };
     script = ''
       mkdir -p "$HOME/.config/hypr"
-      if [ ! -e "$HOME/.config/hypr/hyprland.conf" ]; then
-        cp /etc/lifeos/hyprland.conf "$HOME/.config/hypr/hyprland.conf"
-      fi
+      for f in hyprland.conf hypridle.conf hyprlock.conf; do
+        if [ ! -e "$HOME/.config/hypr/$f" ]; then
+          cp "/etc/lifeos/hypr/$f" "$HOME/.config/hypr/$f"
+          chmod u+w "$HOME/.config/hypr/$f"
+        fi
+      done
     '';
   };
 }
