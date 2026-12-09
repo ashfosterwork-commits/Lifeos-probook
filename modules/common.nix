@@ -55,8 +55,8 @@ in
   services.xserver.xkb.layout = "gb";
   console.keyMap = "uk";
 
-  # ~/life is where Life OS's own agent and dashboard services will live.
-  systemd.user.tmpfiles.rules = [ "d %h/life 0755 - - -" "d %h/life/services 0755 - - -" ];
+  # ~/still is where STILL. OS's own agent and dashboard services will live.
+  systemd.user.tmpfiles.rules = [ "d %h/still 0755 - - -" "d %h/still/services 0755 - - -" ];
 
   environment.systemPackages = with pkgs; [
     firefox git python3 nodejs vscode claude-code curl wget nano vim unzip p7zip

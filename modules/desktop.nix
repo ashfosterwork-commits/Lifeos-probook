@@ -14,19 +14,19 @@
   programs.dconf.enable = true;
   xdg.portal.enable = true;
 
-  environment.etc."lifeos/hypr/hyprland.conf".source = ./hyprland.conf;
-  environment.etc."lifeos/hypr/hypridle.conf".source = ./hypridle.conf;
-  environment.etc."lifeos/hypr/hyprlock.conf".source = ./hyprlock.conf;
+  environment.etc."still/hypr/hyprland.conf".source = ./hyprland.conf;
+  environment.etc."still/hypr/hypridle.conf".source = ./hypridle.conf;
+  environment.etc."still/hypr/hyprlock.conf".source = ./hyprlock.conf;
   # Copy the starter configs on first login without overwriting your edits.
-  systemd.user.services.lifeos-hyprland-config = {
-    description = "Seed Life OS Hyprland config";
+  systemd.user.services.still-hyprland-config = {
+    description = "Seed STILL. OS Hyprland config";
     wantedBy = [ "default.target" ];
     serviceConfig = { Type = "oneshot"; };
     script = ''
       mkdir -p "$HOME/.config/hypr"
       for f in hyprland.conf hypridle.conf hyprlock.conf; do
         if [ ! -e "$HOME/.config/hypr/$f" ]; then
-          cp "/etc/lifeos/hypr/$f" "$HOME/.config/hypr/$f"
+          cp "/etc/still/hypr/$f" "$HOME/.config/hypr/$f"
           chmod u+w "$HOME/.config/hypr/$f"
         fi
       done
