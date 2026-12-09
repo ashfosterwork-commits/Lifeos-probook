@@ -1,5 +1,5 @@
 # This file is embedded in a writeShellApplication (bash with errexit/nounset/pipefail).
-# Life OS installer: finds the internal SSD and its largest free space, creates
+# STILL. OS installer: finds the internal SSD and its largest free space, creates
 # a 2 GiB EFI partition and an encrypted Btrfs root there, and installs the
 # prebuilt system. It only asks for one confirmation and two passwords.
 # It never deletes, resizes or reformats existing partitions.
@@ -30,6 +30,8 @@ BLUE=$'\033[38;5;117m'; RIPPLE=$'\033[38;5;67m'; AMBER=$'\033[38;5;222m'
 GREY=$'\033[38;5;245m'; RED=$'\033[38;5;210m'; GREEN=$'\033[38;5;114m'
 BOLD=$'\033[1m'; RESET=$'\033[0m'
 SAVE=$'\0337'; RESTORE=$'\0338'
+# Brand wordmark: STILL with the dot in the accent colour.
+B="STILL${AMBER}.${RESET}"
 
 FANCY=0; HEADER_H=0; STATUS_ROW=0; STEP=0; STEP_TEXT=''
 if [[ -t 1 ]]; then
@@ -61,7 +63,7 @@ draw_header() {
   done
   printf '%s%s%s%s%s●%s\n' "$RIPPLE" "${LOGO_L[4]}" "$RESET" "${LOGO_R[4]}" "$AMBER" "$RESET"
   printf '%s%s%s  %sq u i e t%s   %se n e r g y%s\n' "$RIPPLE" "${LOGO_L[5]}" "$RESET" "$GREY" "$RESET" "$AMBER" "$RESET"
-  printf '\n%s  Life OS installer · HP ProBook 635 Aero G8 · NixOS 26.11%s\n' "$GREY" "$RESET"
+  printf '\n  %s%s OS installer · HP ProBook 635 Aero G8 · NixOS 26.11%s\n' "$B" "$GREY" "$RESET"
   STATUS_ROW=10
   printf '\n'
   rule=$(printf '%*s' 62 '' | sed 's/ /─/g')
@@ -84,19 +86,19 @@ step() {
 say()  { printf '%s\n' "$*"; }
 fail() { printf '\n%sStopped:%s %s\nNothing has been changed unless stated above.\n' "$RED" "$RESET" "$*"; exit 1; }
 
-if (( FANCY )); then draw_header; else printf 'STILL. · quiet energy — Life OS installer\n'; fi
+if (( FANCY )); then draw_header; else printf 'STILL. OS installer · quiet energy\n'; fi
 
 # ---------- 1. basic checks ----------
 step 1 'Checking this computer'
-[[ $EUID -eq 0 ]] || fail 'Run it as: sudo lifeos-install'
+[[ $EUID -eq 0 ]] || fail 'Run it as: sudo still-install'
 [[ -d /sys/firmware/efi/efivars ]] || fail 'This USB was not booted in UEFI mode. Reboot and pick the UEFI entry (F9 on HP).'
-[[ ! -e /dev/mapper/lifeos ]] || fail 'An encrypted Life OS volume is already open. Reboot the live USB and try again.'
+[[ ! -e /dev/mapper/still ]] || fail "An encrypted $B OS volume is already open. Reboot the live USB and try again."
 if mountpoint -q /mnt || findmnt -rn -o TARGET | grep -q '^/mnt/'; then fail '/mnt is already in use.'; fi
-for label in LIFEOS_LUKS LIFEOS_EFI; do
-  [[ ! -e /dev/disk/by-label/$label ]] || fail "A disk labelled $label already exists. Life OS seems to be installed already."
+for label in STILL_LUKS STILL_EFI; do
+  [[ ! -e /dev/disk/by-label/$label ]] || fail "A disk labelled $label already exists. $B OS seems to be installed already."
 done
-system=$(cat /etc/lifeos/target-system)
-[[ -x "$system/bin/switch-to-configuration" ]] || fail 'The prebuilt Life OS system is missing from this USB.'
+system=$(cat /etc/still/target-system)
+[[ -x "$system/bin/switch-to-configuration" ]] || fail "The prebuilt $B OS system is missing from this USB."
 say 'UEFI mode, prebuilt system present.'
 
 # ---------- 2. find the disk and the free space ----------
@@ -129,8 +131,8 @@ fi
 
 table=$(parted -ms "$disk" unit MiB print 2>/dev/null | sed -n '2p' | cut -d: -f6)
 [[ $table == gpt ]] || fail "$disk does not use a GPT partition table, so it is not the expected Windows/UEFI layout."
-if lsblk -nrpo PARTLABEL "$disk" | grep -qx 'LIFEOS_EFI\|LIFEOS_ROOT'; then
-  fail "$disk already has Life OS partitions from an earlier attempt. Delete those two in GParted, then try again."
+if lsblk -nrpo PARTLABEL "$disk" | grep -qx 'STILL_EFI\|STILL_ROOT'; then
+  fail "$disk already has $B OS partitions from an earlier attempt. Delete those two in GParted, then try again."
 fi
 
 best_start=0; best_end=0; best_size=0
@@ -157,7 +159,7 @@ printf '\n%sPlan%s\n' "$BOLD" "$RESET"
 say "  • Create a 2 GiB EFI partition and a ${root_gib} GiB encrypted Linux partition"
 say "    in the free space on $disk."
 say '  • Existing partitions (Windows, recovery, its EFI) are not touched.'
-say '  • Life OS becomes the first boot option; Windows stays in the F9 boot menu.'
+say "  • $B OS becomes the first boot option; Windows stays in the F9 boot menu."
 say '  • Have your BitLocker recovery key saved in case Windows asks for it.'
 say '  • You will get a disk recovery key at the end: have pen and paper or your phone ready.'
 printf '\n'
@@ -180,56 +182,56 @@ ask_secret() {
 }
 say 'Disk passphrase: typed at every boot to unlock the SSD. If you lose it, the data is gone.'
 ask_secret 'Disk passphrase' 8; luks_pass=$SECRET
-say 'Login password for user "life" (also used for sudo).'
+say 'Login password for user "ash" (also used for sudo).'
 ask_secret 'Login password' 6; user_pass=$SECRET
 SECRET=''
 say "That's everything. The rest runs by itself."
 
 # ---------- 5. partition, encrypt, format ----------
 step 5 'Partitioning and encrypting'
-sgdisk -n "0:${best_start}M:${esp_end}M" -t 0:EF00 -c 0:LIFEOS_EFI \
-       -n "0:${esp_end}M:${best_end}M"   -t 0:8300 -c 0:LIFEOS_ROOT "$disk" >/dev/null
+sgdisk -n "0:${best_start}M:${esp_end}M" -t 0:EF00 -c 0:STILL_EFI \
+       -n "0:${esp_end}M:${best_end}M"   -t 0:8300 -c 0:STILL_ROOT "$disk" >/dev/null
 partprobe "$disk" 2>/dev/null || true
 udevadm settle
 
 esp=''; root=''
 while read -r name label; do
-  [[ $label == LIFEOS_EFI ]] && esp=$name
-  [[ $label == LIFEOS_ROOT ]] && root=$name
+  [[ $label == STILL_EFI ]] && esp=$name
+  [[ $label == STILL_ROOT ]] && root=$name
 done < <(lsblk -nrpo NAME,PARTLABEL "$disk")
-[[ -b $esp && -b $root ]] || fail "Partitions were created on $disk but could not be found. Reboot the live USB, delete LIFEOS_EFI and LIFEOS_ROOT in GParted, and try again."
+[[ -b $esp && -b $root ]] || fail "Partitions were created on $disk but could not be found. Reboot the live USB, delete STILL_EFI and STILL_ROOT in GParted, and try again."
 say "Created $esp (EFI) and $root (Linux)."
 
 # Brand-new partitions can still hold old signatures from data that used to be
 # in that space; clear them on these two new partitions only.
 wipefs -aq "$esp" "$root"
 
-printf '%s' "$luks_pass" | cryptsetup luksFormat --batch-mode --type luks2 --label LIFEOS_LUKS --key-file=- "$root"
-printf '%s' "$luks_pass" | cryptsetup open --key-file=- "$root" lifeos
+printf '%s' "$luks_pass" | cryptsetup luksFormat --batch-mode --type luks2 --label STILL_LUKS --key-file=- "$root"
+printf '%s' "$luks_pass" | cryptsetup open --key-file=- "$root" still
 # Second key slot: a random recovery key, shown at the end, that also
 # unlocks the disk if the passphrase is ever forgotten.
 recovery_key=$(od -An -tx1 -N15 /dev/urandom | tr -d ' \n' | tr '[:lower:]' '[:upper:]' | sed -E 's/(.{5})/\1-/g; s/-$//')
 cryptsetup luksAddKey --batch-mode --key-file=<(printf '%s' "$luks_pass") "$root" <(printf '%s' "$recovery_key")
 luks_pass=''
-mkfs.btrfs -q -L LIFEOS_ROOT /dev/mapper/lifeos
-mkfs.fat -F 32 -n LIFEOS_EFI "$esp" >/dev/null
+mkfs.btrfs -q -L STILL_ROOT /dev/mapper/still
+mkfs.fat -F 32 -n STILL_EFI "$esp" >/dev/null
 
 # Subvolumes: @ (system), @home (+ .snapshots for hourly snapshots),
 # @nix (packages) and @swap (hibernation swapfile, no compression/CoW).
-mount /dev/mapper/lifeos /mnt
+mount /dev/mapper/still /mnt
 btrfs -q subvolume create /mnt/@ /mnt/@home /mnt/@nix /mnt/@swap
 btrfs -q subvolume create /mnt/@home/.snapshots
 umount /mnt
 say 'Encrypted, formatted, subvolumes created.'
 
 # ---------- 6. install ----------
-step 6 'Installing Life OS'
+step 6 "Installing $B OS"
 opts=compress=zstd:3,noatime
-mount -o "subvol=@,$opts" /dev/mapper/lifeos /mnt
+mount -o "subvol=@,$opts" /dev/mapper/still /mnt
 mkdir -p /mnt/home /mnt/nix /mnt/swap /mnt/boot /mnt/etc/nixos
-mount -o "subvol=@home,$opts" /dev/mapper/lifeos /mnt/home
-mount -o "subvol=@nix,$opts" /dev/mapper/lifeos /mnt/nix
-mount -o subvol=@swap,noatime /dev/mapper/lifeos /mnt/swap
+mount -o "subvol=@home,$opts" /dev/mapper/still /mnt/home
+mount -o "subvol=@nix,$opts" /dev/mapper/still /mnt/nix
+mount -o subvol=@swap,noatime /dev/mapper/still /mnt/swap
 mount -o umask=0077 "$esp" /mnt/boot
 
 # Swapfile for hibernation: RAM-sized, capped at a quarter of the partition.
@@ -238,21 +240,21 @@ swap_gib=$(( ram_gib < root_gib / 4 ? ram_gib : root_gib / 4 ))
 (( swap_gib >= 4 )) || swap_gib=4
 btrfs filesystem mkswapfile --size "${swap_gib}g" /mnt/swap/swapfile >/dev/null
 say "Swapfile: ${swap_gib} GiB (RAM ${ram_gib} GiB) for hibernation."
-cp -rL /etc/lifeos/source/. /mnt/etc/nixos/
+cp -rL /etc/still/source/. /mnt/etc/nixos/
 chmod -R u+w /mnt/etc/nixos
 nixos-install --root /mnt --system "$system" --no-root-passwd
-printf 'life:%s\n' "$user_pass" | nixos-enter --root /mnt -c 'chpasswd' >/dev/null
+printf 'ash:%s\n' "$user_pass" | nixos-enter --root /mnt -c 'chpasswd' >/dev/null
 user_pass=''
 sync
 
 # ---------- 7. done ----------
 step 7 'Done'
-printf '\n%sLife OS is installed.%s\n' "$GREEN" "$RESET"
+printf '\n%s%s OS is installed.%s\n' "$B" "$GREEN" "$RESET"
 printf '\n%sDisk recovery key%s (unlocks the SSD if you forget your passphrase):\n\n' "$BOLD" "$RESET"
 printf '    %s%s%s\n\n' "$AMBER$BOLD" "$recovery_key" "$RESET"
 say 'Write it down or photograph it now and keep it away from the laptop.'
 say 'It is not saved anywhere else. Type it at the passphrase prompt if ever needed.'
 read -rp 'Press Enter once it is safely recorded… ' _
 recovery_key=''
-say 'Remove the USB stick and reboot. Type your disk passphrase, then log in as "life".'
-say 'If Windows starts instead, press F9 at power-on and pick Life OS / Linux Boot Manager.'
+say 'Remove the USB stick and reboot. Type your disk passphrase, then log in as "ash".'
+say "If Windows starts instead, press F9 at power-on and pick $B OS / Linux Boot Manager."

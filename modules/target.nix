@@ -3,7 +3,9 @@ let
   btrfsOpts = [ "compress=zstd:3" "noatime" ];
 in
 {
-  networking.hostName = "lifeos";
+  networking.hostName = "still";
+  # Shown in the boot menu and system info; the dot is part of the brand.
+  system.nixos.distroName = "STILL. OS";
   system.stateVersion = "26.11";
 
   boot.loader.systemd-boot.enable = true;
@@ -14,19 +16,19 @@ in
   # variable, so no resume_offset has to be baked into this prebuilt system.
   boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usb_storage" "sd_mod" ];
   boot.initrd.kernelModules = [ "amdgpu" ];
-  boot.initrd.luks.devices.lifeos = {
-    device = "/dev/disk/by-label/LIFEOS_LUKS";
+  boot.initrd.luks.devices.still = {
+    device = "/dev/disk/by-label/STILL_LUKS";
     allowDiscards = true;
   };
 
-  # Btrfs subvolumes created by lifeos-install: @ @home @nix @swap,
+  # Btrfs subvolumes created by still-install: @ @home @nix @swap,
   # plus @home/.snapshots for snapper.
-  fileSystems."/" = { device = "/dev/mapper/lifeos"; fsType = "btrfs"; options = [ "subvol=@" ] ++ btrfsOpts; };
-  fileSystems."/home" = { device = "/dev/mapper/lifeos"; fsType = "btrfs"; options = [ "subvol=@home" ] ++ btrfsOpts; };
-  fileSystems."/nix" = { device = "/dev/mapper/lifeos"; fsType = "btrfs"; options = [ "subvol=@nix" ] ++ btrfsOpts; };
-  fileSystems."/swap" = { device = "/dev/mapper/lifeos"; fsType = "btrfs"; options = [ "subvol=@swap" "noatime" ]; };
+  fileSystems."/" = { device = "/dev/mapper/still"; fsType = "btrfs"; options = [ "subvol=@" ] ++ btrfsOpts; };
+  fileSystems."/home" = { device = "/dev/mapper/still"; fsType = "btrfs"; options = [ "subvol=@home" ] ++ btrfsOpts; };
+  fileSystems."/nix" = { device = "/dev/mapper/still"; fsType = "btrfs"; options = [ "subvol=@nix" ] ++ btrfsOpts; };
+  fileSystems."/swap" = { device = "/dev/mapper/still"; fsType = "btrfs"; options = [ "subvol=@swap" "noatime" ]; };
   fileSystems."/boot" = {
-    device = "/dev/disk/by-label/LIFEOS_EFI";
+    device = "/dev/disk/by-label/STILL_EFI";
     fsType = "vfat";
     options = [ "umask=0077" ];
   };
@@ -47,7 +49,7 @@ in
   # Hourly snapshots of /home, kept 12 hours / 7 days / 4 weeks.
   services.snapper.configs.home = {
     SUBVOLUME = "/home";
-    ALLOW_USERS = [ "life" ];
+    ALLOW_USERS = [ "ash" ];
     TIMELINE_CREATE = true;
     TIMELINE_CLEANUP = true;
     TIMELINE_LIMIT_HOURLY = 12;
@@ -60,9 +62,9 @@ in
   services.btrfs.autoScrub = { enable = true; interval = "monthly"; fileSystems = [ "/" ]; };
   services.fstrim.enable = true;
 
-  users.users.life = {
+  users.users.ash = {
     isNormalUser = true;
-    description = "Life OS user";
+    description = "Ash";
     extraGroups = [ "wheel" "networkmanager" "video" "audio" ];
     initialHashedPassword = "!";
   };
