@@ -1,0 +1,13 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Id": "os.still.progress",
+    "Name": "STILL. Progress",
+    "Description": "Local date, year and day progress, battery and optional weather",
+    "Icon": "view-calendar-day",
+    "Category": "Date and Time",
+    "Version": "1.0",
+    "Authors": [{"Name": "STILL. OS"}]
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

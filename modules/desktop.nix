@@ -7,7 +7,13 @@
   programs.dux-shell = { enable = true; systemd.enable = false; };
   # Hyprland locks on idle and before sleep (Plasma does this by itself).
   # Started from hyprland.conf only, so it never runs inside Plasma.
-  environment.systemPackages = [ pkgs.hyprlock pkgs.hypridle ];
+  environment.systemPackages = [ pkgs.hyprlock pkgs.hypridle pkgs.kdePackages.plasma5support
+   (pkgs.runCommand "still-progress" { } ''
+    dest="$out/share/plasma/plasmoids/os.still.progress"
+    mkdir -p "$dest"
+    cp -r ${./progress}/. "$dest/"
+  '') ];
+  environment.pathsToLink = [ "/share/plasma" ];
   security.pam.services.hyprlock = { };
   security.polkit.enable = true;
   services.gnome.gnome-keyring.enable = true;
