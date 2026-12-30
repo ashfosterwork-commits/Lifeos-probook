@@ -1,0 +1,58 @@
+name: X395 disposable UEFI boot test
+on:
+  push:
+    branches: [x395-boot-test]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Prepare virtual hardware
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools gdisk libarchive-tools
+          free -h
+          df -h .
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52784190877
+          name: STILL-OS-X395-26.11
+      - name: Boot build 12 from a sparse virtual NVMe drive
+        run: |
+          set -euo pipefail
+          iso=still-os-x395-26.11-x86_64.iso
+          echo "0292248e5bb7e5ed89ee104a82c20f78e2f0385bea4734db2775979d8120bbe5  $iso" | sha256sum -c -
+          bsdtar -xf "$iso" EFI boot/nix
+          cfg=EFI/BOOT/grub.cfg
+          {
+            echo 'serial --speed=115200'
+            echo 'terminal_output console serial'
+            echo 'echo Starting-STILL-X395'
+            echo 'search --set=root --file /EFI/nixos-installer-image'
+            awk '/^  linux .*copytoram/ {print $0 " console=ttyS0,115200 systemd.show_status=yes systemd.unit=multi-user.target"; getline; print; exit}' "$cfg"
+            echo boot
+          } > test.cfg
+          grep 'initrd ' test.cfg
+          cp test.cfg "$cfg"
+          truncate -s 100G test.raw
+          sgdisk -n 1:2048:+100M -t 1:0700 -n 2:0:+16M -t 2:0c01 -n 3:0:+8G -t 3:0700 -n 4:0:+546M -t 4:2700 -n 5:0:+512M -t 5:ef00 -n 6:0:+6G -t 6:8300 test.raw
+          offset() { sgdisk -i "$1" test.raw | awk '/First sector:/ {print $3}'; }
+          esp="test.raw@@$((512 * $(offset 5)))"
+          mformat -i "$esp" -T 1048576 -F ::
+          mcopy -i "$esp" -s EFI boot ::
+          dd if="$iso" of=test.raw bs=1M seek=$(( $(offset 6) / 2048 )) conv=notrunc status=none
+          accel=tcg
+          if test -w /dev/kvm; then accel=kvm; fi
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
+          timeout 600 qemu-system-x86_64 -machine q35 -accel "$accel" -cpu max -m 7800 -smp 2 -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd -drive file=test.raw,if=none,format=raw,id=ssd -device nvme,drive=ssd,serial=TEST -display none -serial stdio -no-reboot > serial.log 2>&1 &
+          pid=$!
+          trap 'tail -60 serial.log; kill "$pid" 2>/dev/null || true' EXIT
+          while kill -0 "$pid" 2>/dev/null; do
+            if grep -Eq 'nixos login:|Reached target .*Multi-User System' serial.log; then exit 0; fi
+            sleep 5
+          done
+          exit 1
