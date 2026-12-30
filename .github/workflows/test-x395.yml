@@ -37,6 +37,7 @@ jobs:
             echo boot
           } > test.cfg
           grep 'initrd ' test.cfg
+          chmod u+w "$cfg"
           cp test.cfg "$cfg"
           truncate -s 100G test.raw
           sgdisk -n 1:2048:+100M -t 1:0700 -n 2:0:+16M -t 2:0c01 -n 3:0:+8G -t 3:0700 -n 4:0:+546M -t 4:2700 -n 5:0:+512M -t 5:ef00 -n 6:0:+6G -t 6:8300 test.raw
