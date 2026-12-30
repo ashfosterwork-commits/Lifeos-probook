@@ -12,8 +12,8 @@ jobs:
     steps:
       - name: Prepare virtual hardware
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf mtools gdisk libarchive-tools
+          sudo timeout 90 apt-get -o Acquire::Retries=0 -o Acquire::https::Timeout=10 -o Acquire::http::Timeout=10 update -qq || echo "Using existing package lists"
+          sudo timeout 150 apt-get -o Acquire::Retries=1 install -y --no-install-recommends qemu-system-x86 ovmf mtools gdisk libarchive-tools
           free -h
           df -h .
       - uses: actions/download-artifact@v4
@@ -53,6 +53,7 @@ jobs:
           trap 'tail -60 serial.log; kill "$pid" 2>/dev/null || true' EXIT
           while kill -0 "$pid" 2>/dev/null; do
             if grep -Eq 'nixos login:|Reached target .*Multi-User System' serial.log; then exit 0; fi
+            if grep -Eq "Kernel panic|Entering emergency mode|Failed to mount /sysroot/iso" serial.log; then exit 1; fi
             sleep 5
           done
           exit 1
