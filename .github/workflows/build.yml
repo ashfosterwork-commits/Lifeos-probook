@@ -51,6 +51,7 @@ jobs:
           cp flake.lock output/
           cd output
           sha256sum *.iso > SHA256SUMS
+          sha256sum -c SHA256SUMS
           ls -lh
       - uses: actions/upload-artifact@v4
         with:
