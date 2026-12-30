@@ -2,7 +2,7 @@ name: Build STILL. OS ISO
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, thinkpad-x395-en-gb]
     paths:
       - 'flake.nix'
       - 'flake.lock'
@@ -34,6 +34,13 @@ jobs:
           git add flake.lock
           nix eval --raw .#nixosConfigurations.x395.config.system.build.toplevel.drvPath
           nix eval --raw .#nixosConfigurations.live.config.system.build.isoImage.drvPath
+          for host in x395 live; do
+            cfg=".#nixosConfigurations.$host.config"
+            test "$(nix eval --raw "$cfg.i18n.defaultLocale")" = en_GB.UTF-8
+            test "$(nix eval --raw "$cfg.console.keyMap")" = uk
+            test "$(nix eval --raw "$cfg.services.xserver.xkb.layout")" = gb
+            nix eval --json "$cfg.i18n.supportedLocales" | jq -e 'sort == ["C.UTF-8/UTF-8","en_GB.UTF-8/UTF-8"]'
+          done
           bash -n scripts/install.sh
       - name: Build target and custom ISO
         run: nix build .#iso --print-build-logs --out-link result
