@@ -8,9 +8,7 @@ in
   nix.gc = { automatic = true; dates = "weekly"; options = "--delete-older-than 21d"; };
   nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [ "vscode" "claude-code" ];
 
-  hardware.enableRedistributableFirmware = true;
-  hardware.cpu.amd.updateMicrocode = true;
-  hardware.graphics.enable = true;
+  imports = [ ./x395.nix ];
   hardware.bluetooth = { enable = true; powerOnBoot = false; };
 
   # Networking for travel: NetworkManager with captive-portal detection
@@ -48,20 +46,15 @@ in
 
   services.printing.enable = false;
   services.openssh.enable = false;
-  boot.kernelParams = [ "amd_pstate=active" ];
   zramSwap = { enable = true; memoryPercent = 25; priority = 100; };
-
-  i18n.defaultLocale = "en_GB.UTF-8";
-  services.xserver.xkb.layout = "gb";
-  console.keyMap = "uk";
 
   # ~/still is where STILL. OS's own agent and dashboard services will live.
   systemd.user.tmpfiles.rules = [ "d %h/still 0755 - - -" "d %h/still/services 0755 - - -" ];
 
   environment.systemPackages = with pkgs; [
-    firefox git python3 nodejs vscode claude-code curl wget nano vim unzip p7zip
+    git python3 nodejs vscode claude-code curl wget nano vim unzip p7zip
     btop lm_sensors pciutils usbutils smartmontools nvme-cli
-    networkmanagerapplet brightnessctl wl-clipboard fastfetch
+    networkmanagerapplet brightnessctl wl-clipboard
     kitty fuzzel pavucontrol blueman grim slurp
     snapper btrfs-progs compsize
     kdePackages.dolphin kdePackages.konsole

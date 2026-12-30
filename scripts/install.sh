@@ -63,7 +63,7 @@ draw_header() {
   done
   printf '%s%s%s%s%s●%s\n' "$RIPPLE" "${LOGO_L[4]}" "$RESET" "${LOGO_R[4]}" "$AMBER" "$RESET"
   printf '%s%s%s  %sq u i e t%s   %se n e r g y%s\n' "$RIPPLE" "${LOGO_L[5]}" "$RESET" "$GREY" "$RESET" "$AMBER" "$RESET"
-  printf '\n  %s%s OS installer · HP ProBook 635 Aero G8 · NixOS 26.11%s\n' "$B" "$GREY" "$RESET"
+  printf '\n  %s%s OS installer · Lenovo ThinkPad X395 · NixOS 26.11%s\n' "$B" "$GREY" "$RESET"
   STATUS_ROW=10
   printf '\n'
   rule=$(printf '%*s' 62 '' | sed 's/ /─/g')
@@ -91,7 +91,7 @@ if (( FANCY )); then draw_header; else printf 'STILL. OS installer · quiet ener
 # ---------- 1. basic checks ----------
 step 1 'Checking this computer'
 [[ $EUID -eq 0 ]] || fail 'Run it as: sudo still-install'
-[[ -d /sys/firmware/efi/efivars ]] || fail 'This USB was not booted in UEFI mode. Reboot and pick the UEFI entry (F9 on HP).'
+[[ -d /sys/firmware/efi/efivars ]] || fail 'This USB was not booted in UEFI mode. Reboot and pick the UEFI entry (F12 on ThinkPad).'
 [[ ! -e /dev/mapper/still ]] || fail "An encrypted $B OS volume is already open. Reboot the live USB and try again."
 if mountpoint -q /mnt || findmnt -rn -o TARGET | grep -q '^/mnt/'; then fail '/mnt is already in use.'; fi
 for label in STILL_LUKS STILL_EFI; do
@@ -110,11 +110,11 @@ if src=$(findmnt -no SOURCE /iso 2>/dev/null); then
 fi
 
 disks=()
-while read -r name type rm; do
-  [[ $type == disk && $rm == 0 && $name != "$boot_disk" ]] || continue
+while read -r name type rm transport; do
+  [[ $type == disk && $rm == 0 && $transport != usb && $name != "$boot_disk" ]] || continue
   [[ $name == /dev/zram* || $name == /dev/loop* ]] && continue
   disks+=("$name")
-done < <(lsblk -dnpo NAME,TYPE,RM)
+done < <(lsblk -dnpo NAME,TYPE,RM,TRAN)
 
 (( ${#disks[@]} > 0 )) || fail 'No internal disk found (the USB stick it booted from is ignored).'
 if (( ${#disks[@]} == 1 )); then
@@ -159,7 +159,7 @@ printf '\n%sPlan%s\n' "$BOLD" "$RESET"
 say "  • Create a 2 GiB EFI partition and a ${root_gib} GiB encrypted Linux partition"
 say "    in the free space on $disk."
 say '  • Existing partitions (Windows, recovery, its EFI) are not touched.'
-say "  • $B OS becomes the first boot option; Windows stays in the F9 boot menu."
+say "  • $B OS becomes the first boot option; Windows stays in the F12 boot menu."
 say '  • Have your BitLocker recovery key saved in case Windows asks for it.'
 say '  • You will get a disk recovery key at the end: have pen and paper or your phone ready.'
 printf '\n'
@@ -189,7 +189,8 @@ say "That's everything. The rest runs by itself."
 
 # ---------- 5. partition, encrypt, format ----------
 step 5 'Partitioning and encrypting'
-sgdisk -n "0:${best_start}M:${esp_end}M" -t 0:EF00 -c 0:STILL_EFI \
+# A relative size avoids sharing an inclusive end sector with root.
+sgdisk -n "0:${best_start}M:+${ESP_MIB}M" -t 0:EF00 -c 0:STILL_EFI \
        -n "0:${esp_end}M:${best_end}M"   -t 0:8300 -c 0:STILL_ROOT "$disk" >/dev/null
 partprobe "$disk" 2>/dev/null || true
 udevadm settle
@@ -257,4 +258,4 @@ say 'It is not saved anywhere else. Type it at the passphrase prompt if ever nee
 read -rp 'Press Enter once it is safely recorded… ' _
 recovery_key=''
 say 'Remove the USB stick and reboot. Type your disk passphrase, then log in as "ash".'
-say "If Windows starts instead, press F9 at power-on and pick $B OS / Linux Boot Manager."
+say "If Windows starts instead, press F12 at power-on and pick $B OS / Linux Boot Manager."

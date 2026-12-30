@@ -1,5 +1,5 @@
 {
-  description = "STILL. OS base — HP ProBook 635 Aero G8";
+  description = "STILL. OS base — Lenovo ThinkPad X395";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/3fa8acbc070dd90e4fca0ddf94ed5d7a891c889b";
   outputs = { self, nixpkgs }: let
     system = "x86_64-linux";
@@ -16,7 +16,7 @@
       ];
     };
   in {
-    nixosConfigurations = { probook = target; live = installer; };
+    nixosConfigurations = { x395 = target; live = installer; };
     packages.${system} = {
       default = installer.config.system.build.isoImage;
       iso = installer.config.system.build.isoImage;

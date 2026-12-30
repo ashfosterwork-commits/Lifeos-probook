@@ -32,7 +32,7 @@ jobs:
         run: |
           nix flake lock
           git add flake.lock
-          nix eval --raw .#nixosConfigurations.probook.config.system.build.toplevel.drvPath
+          nix eval --raw .#nixosConfigurations.x395.config.system.build.toplevel.drvPath
           nix eval --raw .#nixosConfigurations.live.config.system.build.isoImage.drvPath
           bash -n scripts/install.sh
       - name: Build target and custom ISO
@@ -47,7 +47,7 @@ jobs:
           ls -lh
       - uses: actions/upload-artifact@v4
         with:
-          name: STILL-OS-ProBook-26.11
+          name: STILL-OS-X395-26.11
           path: output/
           compression-level: 0
           retention-days: 7

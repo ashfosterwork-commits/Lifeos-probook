@@ -24,14 +24,11 @@ in {
   };
   environment.plasma6.excludePackages = [ pkgs.kdePackages.plasma-workspace-wallpapers ];
   programs.kde-pim.enable = false;
-  programs.partition-manager.enable = true;
-  hardware.enableRedistributableFirmware = true;
-  hardware.cpu.amd.updateMicrocode = true;
-  hardware.graphics.enable = true;
+  imports = [ ./x395.nix ];
   networking.networkmanager.enable = true;
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   isoImage.squashfsCompression = "xz -Xdict-size 100%";
-  image.baseName = lib.mkForce "still-os-probook-26.11-x86_64";
+  image.baseName = lib.mkForce "still-os-x395-26.11-x86_64";
   isoImage.storeContents = [ target.config.system.build.toplevel ];
   environment.etc."still/target-system".text = "${target.config.system.build.toplevel}\n";
   environment.etc."still/source".source = self.outPath;

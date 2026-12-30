@@ -21,7 +21,7 @@ The foundation is built and its ISO compiles in CI; nothing has run on real hard
 
 | Layer | Status |
 | --- | --- |
-| Base OS: NixOS 26.11 for the HP ProBook 635 Aero G8, Plasma 6 and Hyprland with Dux | Builds green, untested on hardware |
+| Base OS: NixOS 26.11 for the Lenovo ThinkPad X395, Plasma 6 and Hyprland with Dux | X395 build and hardware checks pending |
 | Installer: automatic partitioning, one y/N, passwords up front, STILL. banner | Builds green, untested on a real disk |
 | Disk: LUKS2 with recovery key, Btrfs subvolumes, hourly /home snapshots, hibernation | Builds green, untested |
 | Travel: automatic time zone, captive portals, Tailscale, battery profiles | Builds green, untested |
@@ -50,7 +50,7 @@ Every choice made so far, newest first; anything here can be reopened, but the p
 | Licences | MIT and Apache code may be reused; GPL, AGPL and source-available projects are reference only | Keeps a future STILL. product possible |
 | Local AI | None on the laptop; rent hosted open-source models if ever needed | The Ryzen 5800U is too slow for useful local models |
 | Brand | STILL. OS, amber dot everywhere it is shown; hostname still; user account ash | One product across drinks, OS, laptop, phone and watch |
-| Laptop OS | NixOS 26.11 on the HP ProBook 635 Aero G8: encrypted Btrfs, hourly snapshots, hibernation, automatic installer | Built and passing CI; not yet booted on hardware |
+| Laptop OS | NixOS 26.11 on the Lenovo ThinkPad X395: encrypted Btrfs, hourly snapshots, hibernation, automatic installer | X395 validation pending |
 
 ## Architecture
 
@@ -109,7 +109,7 @@ Four phases take STILL. from a base OS to a complete life manager by about Augus
 
 ```mermaid
 flowchart TB
-  p0["Phase 0 · Foundation (now) · Dec 2026 – Jan 2027<br/>Boot the ISO on the ProBook, fix hardware, install; trim firmware once the Wi-Fi card is known.<br/>Prove snapshots, hibernate and travel networking in daily use."]
+  p0["Phase 0 · Foundation (now) · Dec 2026 – Jan 2027<br/>Boot the ISO on the X395, fix hardware, install; trim firmware once the Wi-Fi card is known.<br/>Prove snapshots, hibernate and travel networking in daily use."]
   g0{{"Gate: base OS used daily for 2 weeks with no data loss"}}
   p1["Phase 1 · Core and Today · Jan – Mar 2027<br/>STILL. core Worker, card types, laptop dashboard with command bar and workspace templates.<br/>Areas: Today and goals, Work and income, Health and fitness; morning check-in, brief and weekly review."]
   g1{{"Gate: morning brief opened 14 days running and drives the day"}}
@@ -141,7 +141,7 @@ The biggest risk is building too wide before one loop works end to end; every ph
 
 | Risk | Fallback |
 | --- | --- |
-| Hardware: Wi-Fi, sleep or hibernate fail on the ProBook | Fix from the live USB first; firmware trim waits for `lspci` output |
+| Hardware: Wi-Fi, sleep or hibernate fail on the X395 | Fix from the live USB first; firmware trim waits for `lspci` output |
 | Scope: seven areas at once, nothing finished | One area per phase, used daily before the next starts |
 | Agent cost: Claude API usage grows with background jobs | Hourly jobs capped; cheaper hosted open-source models for routine summaries |
 | Integrations: banks and job boards change or block access | Start with exports and email parsing; open banking later |
@@ -238,7 +238,7 @@ These are the less obvious projects behind the adaptive brain: agents that learn
 ## Next actions
 
 - [ ] Buy a used Pixel Watch 3, 45 mm Wi-Fi, from a refurbisher with warranty; check battery health and that it is off the seller's account
-- [ ] Boot the ISO from a USB stick on the ProBook and send `lspci -nnk` output (unlocks hardware fixes and the firmware trim)
+- [ ] Boot the ISO from a USB stick on the X395 and send `lspci -nnk` output (unlocks hardware fixes and the firmware trim)
 - [ ] Install STILL. OS once the live checks pass, and confirm cold boot, sleep, hibernate and Wi-Fi
 - [ ] Start phase 1: scaffold the STILL. core on the Cloudflare Agents SDK with the card types, the Today workspace, the morning check-in and seeded profile
 - [ ] Create a read-only Starling personal access token, ready for the money card in phase 2
